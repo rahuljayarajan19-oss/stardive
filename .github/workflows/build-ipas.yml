@@ -1,0 +1,54 @@
+name: Build Stardive IPAs (unsigned)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build runner IPA (unsigned, ad-hoc)
+        working-directory: vendor/iCTRL
+        run: make ipa UNSIGNED=1
+
+      - name: Build Stardive app IPA (unsigned, Debug - required for key push)
+        run: |
+          xcodegen generate
+          xcodebuild build \
+            -project Stardive.xcodeproj \
+            -scheme Stardive \
+            -configuration Debug \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY= \
+            DEVELOPMENT_TEAM= \
+            ARCHS=arm64
+          APP=build/Build/Products/Debug-iphoneos/Stardive.app
+          rm -rf Payload Stardive.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qr Stardive.ipa Payload
+          rm -rf Payload
+          ls -lh Stardive.ipa
+
+      - name: Collect IPAs
+        run: |
+          mkdir -p out
+          cp Stardive.ipa out/
+          cp vendor/iCTRL/release/*.ipa out/ 2>/dev/null || cp vendor/iCTRL/*.ipa out/
+          ls -lh out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stardive-ipas
+          path: out/*.ipa
